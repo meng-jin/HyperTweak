@@ -60,20 +60,17 @@ internal class SecurityCenterGameBoosterResolver(private val index: DexOperandIn
         val settingWrapper = owner.single { candidate -> candidate.shape(emptyList()) &&
             candidate.calls().any { it.method.key() == setting.key() &&
                 it.arguments == listOf(DexOperandIndex.Value.Number(1)) } }
-        // This is a NO-USING predicate, not a permission to start. True makes k() SKIP
-        // automatic startup. Icon clicks already bypass it. Keep its native result.
-        val noUsing = owner.single { it.shape(listOf(context, string)) &&
-            index.code(it).hasString("macro_game_using_status") && index.code(it).hasString("com.xiaomi.macro") }
-        check(noUsing.calls().any { it.method.definingClass == "Landroid/content/pm/PackageManager;" &&
-            it.method.name == "getPackageInfo" })
-        val start = owner.single { index.code(it).hasString("startMacroService: no using macro for ") }.also { start ->
-            check(start.calls().any { it.method.key() == noUsing.key() })
+        // OS4 dropped the "no using" pre-check: the start path no longer consults a
+        // macro_game_using_status predicate before starting, so its method is gone. Resolve the
+        // start by its remaining log anchor and verify it gates on the enabled wrapper instead.
+        val start = owner.single { index.code(it).hasString("startMacroService: invalid") }.also { start ->
+            check(start.shape(listOf(context, string, "I", "Z"), "V"))
             check(start.calls().any { it.method.key() == enabled.key() })
             check(start.calls().any { it.method.definingClass == "Landroid/content/Context;" &&
                 it.method.name == "startForegroundService" })
         }
         return result(mapOf("macro" to gate, "setting" to setting), listOf(gate, setting, enabled, visible, settingWrapper)) + modelBypass(start) +
-            mapOf("e.noUsing" to noUsing.key(), "e.start" to start.key(), "e.enabled" to enabled.key(), "e.visible" to visible.key())
+            mapOf("e.start" to start.key(), "e.enabled" to enabled.key(), "e.visible" to visible.key())
     }
 
     /** Resolve the model predicate from the start call's actual factory -> receiver flow. */
