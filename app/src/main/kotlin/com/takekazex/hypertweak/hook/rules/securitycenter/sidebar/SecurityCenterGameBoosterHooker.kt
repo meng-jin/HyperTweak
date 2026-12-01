@@ -11,9 +11,9 @@ import com.takekazex.hypertweak.settings.contract.PlatformSettingsKeys
 import com.takekazex.hypertweak.util.logging.DebugLog
 import java.lang.reflect.Method
 
-private enum class GameBoosterFeature(override val id: String) : DexFeature {
-    GUNSIGHT("securitycenter.gamebooster.gunsight"), MACRO("securitycenter.gamebooster.macro");
-    override val schema = 2
+private enum class GameBoosterFeature(override val id: String, override val schema: Int) : DexFeature {
+    GUNSIGHT("securitycenter.gamebooster.gunsight", 2),
+    MACRO("securitycenter.gamebooster.macro", 3)
 }
 
 /** Only future native decisions are overridden; no host lists, model or service state is written. */
