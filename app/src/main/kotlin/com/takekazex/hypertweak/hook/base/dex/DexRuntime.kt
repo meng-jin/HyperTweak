@@ -295,6 +295,10 @@ internal object DexRuntime {
         }
     }
 
+    /** One report per feature: a host contract that an OTA removed is expected, not recurring. */
+    private val reportedHostMisses: MutableSet<String> =
+        java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
+
     fun preparation(
         apkPath: String? = null,
         publish: (() -> Unit) -> Unit,
@@ -433,11 +437,18 @@ internal object DexRuntime {
             read = { DexPhases.measure("read") { store.read(apk, identity) } },
             scan = {
                 checkScanThread(feature)
-                runCatching {
+                val scanned = runCatching {
                     DexPhases.measure("scan") {
                         withSession(apkPath) { session -> backend = session.backend; compute(session) }
                     }
                 }.onFailure { DebugLog.w(TAG, "feature=" + feature.id + " resolution failed", it) }.getOrNull()
+                // [compute] is non-null, so a null scan means the bridge or a host contract was
+                // missing. Report it once per feature so an OTA mismatch names the broken feature
+                // instead of repeating an anonymous bridge error in every process.
+                if (scanned == null && reportedHostMisses.add(feature.id)) {
+                    DebugLog.e(TAG, "host targets unavailable feature=" + feature.id + " apk=" + apkPath)
+                }
+                scanned
             },
             decode = { values, cached ->
                 DexPhases.measure("decode") { decode(values, cached) }?.also {
