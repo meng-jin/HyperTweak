@@ -48,7 +48,11 @@ object SharePanelHooker : DynamicHooker() {
             val grid = "$PACKAGE.grid.ChooserGridAdapter".toClassOrNull() ?: return@open null
             val recycler = "androidx.recyclerview.widget.RecyclerView".toClassOrNull() ?: return@open null
             val activity = "$PACKAGE.ChooserActivity".toClassOrNull() ?: return@open null
-            val gate = HostAccess.requireDeclaredMethod(group, "isCollapsedWithOverflow", accessible = true)
+            // OS4 removed the grouped-channel overflow gate: getGroupTargetCount returns every
+            // caller and grouped target and onBindViewHolder binds all of them, so there is no
+            // limit left to bypass. An absent gate is an expected host change, not a failure.
+            val gate = HostAccess.declaredMethod(group, "isCollapsedWithOverflow", accessible = true)
+                ?: return@open null
             check(gate.returnType == Boolean::class.javaPrimitiveType)
             val gridField = HostAccess.requireDeclaredField(group, "mChooserGridAdapter", accessible = true)
             check(gridField.type == grid)
@@ -59,7 +63,7 @@ object SharePanelHooker : DynamicHooker() {
             check(adapterField.type.isAssignableFrom(grid))
             Targets(gate, gridField, grid, recycler, adapterField, notify, activity)
         } ?: run {
-            DebugLog.hookSkipped(TAG, "show all share channels", "grouped channel contract unavailable")
+            DebugLog.hookSkippedDebug(TAG, "show all share channels", "grouped channel contract unavailable")
             return
         }
         targets = resolved
