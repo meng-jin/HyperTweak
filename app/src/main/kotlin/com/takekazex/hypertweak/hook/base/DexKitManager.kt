@@ -7,6 +7,10 @@ import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
 object DexKitManager {
+    /** One summary per APK: a missing host target is expected after an OTA, not a bridge fault. */
+    private val reportedTargetMisses: MutableSet<String> =
+        java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
+
     private val bridgeLock = ReentrantLock()
     private val bridgeDrained = bridgeLock.newCondition()
 
@@ -122,7 +126,13 @@ object DexKitManager {
             scope.inUse++
             try {
                 runCatching { block(bridge) }.onFailure { t ->
-                    DebugLog.e("DexKit", "failed to run shared bridge block for APK $apkPath", t)
+                    if (t is java.util.NoSuchElementException) {
+                        if (reportedTargetMisses.add(apkPath)) {
+                            DebugLog.w("DexKit", "host targets unavailable for APK $apkPath; features skipped", t)
+                        }
+                    } else {
+                        DebugLog.e("DexKit", "failed to run shared bridge block for APK $apkPath", t)
+                    }
                 }.getOrNull()
             } finally { scope.inUse-- }
         } finally { session.close() }
